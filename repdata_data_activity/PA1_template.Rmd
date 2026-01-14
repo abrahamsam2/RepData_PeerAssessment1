@@ -1,0 +1,155 @@
+# Reproducible Research: Peer Assessment 1
+## A report on data analysis finding on Activity monitoring data
+
+Author: Samson Abraham
+Date: 14/1/2026
+
+I will present step by step process for the data analysis
+
+###step 1: loading our data into R
+
+```{r echo=TRUE}
+library(dplyr)
+library(lattice)
+act <- read.csv("activity.csv")
+head(act)
+act$date <- as.Date(act$date)
+```
+
+
+###step 2: compute the mean and median total number of steps taken per day
+we compute the total steps taken perday for the whole 2 month and then calculate the mean value of the total steps taken per day at this stage we are ignoring the NA values 
+
+```{r echo=TRUE}
+# Total steps per day
+total_steps <- act %>%
+  group_by(date) %>%
+  summarize(daily_steps = sum(steps, na.rm = TRUE))  # ignore NA
+
+# Mean of daily total steps
+mean_total_steps <- total_steps %>%
+  summarize(mean_steps = mean(daily_steps))
+
+# Median of daily total steps
+median_total_steps <- total_steps %>%
+  summarize(median_steps = median(daily_steps))
+
+mean_total_steps
+median_total_steps
+```
+
+###step 3: generate a histogram 
+We will geenrate a Histogram of the total number of steps taken each day using a base plot system. this will show us the distribution of the daily total steps taken through out the observation period
+
+```{r echo=TRUE}
+hist(total_steps$daily_steps,
+     main="Total Steps per Day",
+     xlab="Steps",
+     col="blue",
+     breaks=20)
+```
+
+###step 4: look at the pattern over time
+we will plot the average 5-minutes steps for each day against the 5-minutes time interval
+
+```{r echo=TRUE}
+interval_average <- act %>%
+  group_by(interval) %>%
+  summarize(mean_steps_interval = mean(steps, na.rm = TRUE))
+
+with(interval_average,
+     plot(interval,
+          mean_steps_interval,
+          type = "l",
+          main = "Average number of steps per 5-minute interval",
+          xlab = "5-minute interval",
+          ylab = "Average number of steps"))
+```
+
+from the above output the interval containing the maximum average steps is
+```{r echo=TRUE}
+max(interval_average$mean_steps_interval)
+```
+
+###step 5: Dealing with missing values
+the data particularly the variable steps has so many missing values and we can take a look at how much that might be using the  following methods
+
+```{r echo=TRUE}
+sum(is.na(act$steps))
+```
+Missing values were imputed using the mean number of steps for the corresponding 5-minute interval, averaged across all days.
+```{r echo=TRUE}
+act_imputed <- act %>%
+  left_join(interval_average, by = "interval") %>%
+  mutate(steps = ifelse(is.na(steps), mean_steps_interval, steps)) %>%
+  select(-mean_steps_interval)
+```
+A left join performs a many-to-one merge using a shared key **interval**, preserving all rows of the left dataset and appending matching columns from the right dataset.
+
+###step 6: Drow a histogram of the new imputed dataset and compute means and median
+we have generated our new data set by filing the missing values using imputation techniques. now we will assess what the distribution looks like and how the mean and median differ from the original dataset and what impact our strategy has on these summary statistics.
+we will follow the same steps in grouping and computing our mean and median values
+```{r echo=TRUE}
+# Total steps per day after imputation
+total_steps_new <- act_imputed %>%
+  group_by(date) %>%
+  summarize(daily_steps_new = sum(steps, na.rm = TRUE))
+
+# Mean of daily total steps
+mean_total_steps_new <- total_steps_new %>%
+  summarize(mean_steps_new = mean(daily_steps_new))
+
+# Median of daily total steps
+median_total_steps_new <- total_steps_new %>%
+  summarize(median_steps_new = median(daily_steps_new))
+
+mean_total_steps_new
+median_total_steps_new
+```
+After imputing missing values, both the mean and median total number of steps per day increased slightly compared to the estimates ignoring missing data. This is expected because previously missing intervals were treated as zero contribution. Imputation provides a more realistic estimate of daily activity. 
+
+we will drow a histogram showing the distribution
+```{r echo=TRUE}
+hist(total_steps_new$daily_steps_new,
+     main="Total Steps per Day after imputing",
+     xlab="Steps",
+     col="blue",
+     breaks=20)
+```
+
+ 
+
+###step 7: Create weekday / weekend variable
+We created a new factor variable day_type to separate weekdays from weekends. We then calculated the average steps per interval for each day type and plotted a panel time series to compare patterns. 
+```{r echo=TRUE}
+act_imputed$date <- as.Date(act_imputed$date)
+
+act_imputed$day_type <- ifelse(
+  weekdays(act_imputed$date) %in% c("Saturday", "Sunday"),
+  "weekend",
+  "weekday"
+)
+
+act_imputed$day_type <- factor(act_imputed$day_type)
+```
+
+###step 8: Compute average steps per interval by day type
+```{r echo=TRUE}
+interval_daytype_avg <- act_imputed %>%
+  group_by(interval, day_type) %>%
+  summarize(mean_steps = mean(steps), .groups = "drop")
+```
+
+###step 9: Make the panel plot
+```{r echo=TRUE}
+library(lattice)
+
+xyplot(mean_steps ~ interval | day_type,
+       data = interval_daytype_avg,
+       type = "l",
+       layout = c(1, 2),
+       xlab = "5-minute Interval",
+       ylab = "Average Number of Steps",
+       main = "Average Daily Activity Pattern: Weekday vs Weekend")
+```
+
